@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Barkodlu Maliyet Takip</title>
+<style>
+:root{--bg:#f5f6f8;--card:#fff;--tx:#1b1f24;--mu:#6b7280;--br:#e2e5ea;--ac:#0f766e;--ac2:#ccfbf1;--up:#b91c1c;--dn:#15803d;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#111418;--card:#1b2026;--tx:#eceff3;--mu:#98a2b3;--br:#2c333b;--ac:#2dd4bf;--ac2:#134e4a;--up:#f87171;--dn:#4ade80;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#111418;--card:#1b2026;--tx:#eceff3;--mu:#98a2b3;--br:#2c333b;--ac:#2dd4bf;--ac2:#134e4a;--up:#f87171;--dn:#4ade80;color-scheme:dark}
+*{box-sizing:border-box}html,body{margin:0}
+body{background:var(--bg);color:var(--tx);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding-bottom:70px}
+header{padding:14px 16px 6px;font-weight:700;font-size:18px}
+main{max-width:640px;margin:0 auto;padding:8px 12px}
+.card{background:var(--card);border:1px solid var(--br);border-radius:14px;padding:14px;margin:10px 0}
+input,select,button{font:inherit;color:var(--tx)}
+input{width:100%;padding:11px;border:1px solid var(--br);border-radius:10px;background:var(--bg)}
+label{display:block;font-size:13px;color:var(--mu);margin:8px 0 3px}
+.row{display:flex;gap:8px}.row>*{flex:1}
+button{padding:11px 14px;border:0;border-radius:10px;background:var(--ac);color:#fff;font-weight:600;cursor:pointer}
+html:not([data-x]) button{color:#fff}
+@media (prefers-color-scheme:dark){button{color:#06201d}}
+button.sec{background:var(--ac2);color:var(--tx)}button.red{background:transparent;color:var(--up);padding:4px 8px}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--card);border-top:1px solid var(--br);padding-bottom:env(safe-area-inset-bottom,0px)}
+nav button{flex:1;background:transparent;color:var(--mu);border-radius:0;padding:14px 4px}
+nav button.on{color:var(--ac);box-shadow:inset 0 2px 0 var(--ac)}
+.big{font-size:26px;font-weight:700}.mu{color:var(--mu);font-size:13px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.k{background:var(--bg);border-radius:10px;padding:10px}.k b{display:block;font-size:18px}
+.up{color:var(--up)}.dn{color:var(--dn)}
+.tw{overflow-x:auto}table{width:100%;border-collapse:collapse;font-size:14px}
+td,th{padding:8px 4px;border-bottom:1px solid var(--br);text-align:left;white-space:nowrap}
+.item{padding:10px 2px;border-bottom:1px solid var(--br);display:flex;justify-content:space-between;cursor:pointer}
+#cam{display:none}#cam video,#reader{width:100%;border-radius:10px;background:#000}
+.hide{display:none}
+</style>
+</head>
+<body>
+<header style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span>📦 Maliyet Takip <span id="sync" class="mu" style="font-weight:400"></span></span><button id="so" class="sec" style="display:none;padding:6px 12px" onclick="cloud.logout()">Çıkış</button></header>
+<div id="login" class="card" style="max-width:420px;margin:40px auto;text-align:center"><div class="big">📦</div><p>Devam etmek için Google hesabınla giriş yap.</p><button onclick="cloud.login()">Google ile giriş yap</button><p class="mu" id="lmsg"></p></div>
+<main id="app" style="display:none">
+<section id="v-scan">
+  <div class="card">
+    <label>Barkod (okutun, yazın veya bluetooth barkod okuyucu kullanın)</label>
+    <div class="row"><input id="bc" inputmode="numeric" placeholder="869..." autocomplete="off"><button style="flex:0 0 auto" onclick="lookup()">Ara</button></div>
+    <div class="row" style="margin-top:8px"><button class="sec" onclick="toggleCam()">📷 Kamerayla okut</button></div>
+    <div id="cam" style="margin-top:10px"><video id="vid" playsinline muted></video><div id="reader"></div></div>
+  </div>
+  <div id="out"></div>
+</section>
+<section id="v-list" class="hide">
+  <div class="card"><input id="q" placeholder="Ürün adı veya barkod ara" oninput="renderList()"><div id="lst"></div></div>
+</section>
+<section id="v-bak" class="hide">
+  <div class="card">
+    <b>Yedekleme</b>
+    <p class="mu">Veriler bulutta (Firestore) saklanır ve giriş yaptığın tüm cihazlarda aynıdır. Yine de ayda bir yedek indirip güvenli bir yerde sakla. Eski sürümden veri taşımak için eski sayfada “Yedek indir”, burada “Yedekten geri yükle” kullan.</p>
+    <div class="row"><button onclick="exportJson()">Yedek indir (JSON)</button><button class="sec" onclick="exportCsv()">Excel için CSV</button></div>
+    <label>Yedekten geri yükle</label><input type="file" id="imp" accept=".json" onchange="importJson(this)">
+    <p class="mu" id="stat"></p>
+  </div>
+</section>
+</main>
+<nav id="navb" style="display:none">
+  <button class="on" onclick="tab('scan',this)">Tara</button>
+  <button onclick="tab('list',this)">Ürünler</button>
+  <button onclick="tab('bak',this)">Yedek</button>
+</nav>
+
+<script>
+var db={};function save(){}
+var $=function(i){return document.getElementById(i)};
+function n(v){v=parseFloat(String(v).replace(",","."));return isNaN(v)?0:v}
+function tl(v){return v.toLocaleString("tr-TR",{minimumFractionDigits:2,maximumFractionDigits:2})+" ₺"}
+function pc(v){return "%"+v.toLocaleString("tr-TR",{minimumFractionDigits:1,maximumFractionDigits:1})}
+function today(){return new Date().toISOString().slice(0,10)}
+function esc(s){return String(s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
+function tab(t,b){["scan","list","bak"].forEach(function(x){$("v-"+x).classList.toggle("hide",x!==t)});
+  document.querySelectorAll("nav button").forEach(function(x){x.classList.remove("on")});b.classList.add("on");
+  if(t!=="scan")stopCam();if(t==="list")renderList();if(t==="bak")$("stat").textContent=Object.keys(db).length+" ürün kayıtlı."}
+$("bc").addEventListener("keydown",function(e){if(e.key==="Enter")lookup()});
+
+function lookup(code){code=(code||$("bc").value).trim();if(!code)return;$("bc").value=code;stopCam();open_(code)}
+function open_(code){tab("scan",document.querySelectorAll("nav button")[0]);$("bc").value=code;db[code]?showProduct(code):newForm(code)}
+
+function newForm(code){
+  $("out").innerHTML='<div class="card"><b>Yeni ürün</b><div class="mu">'+esc(code)+' sistemde yok.</div>'+
+  '<label>Ürün adı</label><input id="nn">'+
+  '<div class="row"><div><label>KDV %</label><input id="nk" inputmode="decimal" value="20"></div><div><label>Satış fiyatı (KDV dahil)</label><input id="ns" inputmode="decimal"></div></div>'+
+  '<div style="margin-top:12px"><button onclick="createP(\''+esc(code)+'\')">Ürünü oluştur</button></div></div>';
+  $("nn").focus()}
+function createP(code){var name=$("nn").value.trim();if(!name){alert("Ürün adı girin");return}
+  db[code]={name:name,kdv:n($("nk").value),sale:n($("ns").value),costs:[]};save();showProduct(code)}
+
+function lastCost(p){return p.costs.length?p.costs[p.costs.length-1].c:null}
+function showProduct(code){
+  var p=db[code],c=lastCost(p),net=p.sale/(1+p.kdv/100),profit=c===null?0:net-c;
+  var margin=c===null||!net?0:profit/net*100,markup=c?profit/c*100:0;
+  var h='<div class="card"><div class="mu">'+esc(code)+'</div><div class="big">'+esc(p.name)+'</div>'+
+  '<div class="grid">'+
+  '<div class="k"><span class="mu">Son maliyet</span><b>'+(c===null?"—":tl(c))+'</b></div>'+
+  '<div class="k"><span class="mu">Satış (KDV dahil)</span><b>'+tl(p.sale)+'</b></div>'+
+  '<div class="k"><span class="mu">Kâr (KDV hariç)</span><b class="'+(profit<0?"up":"dn")+'">'+(c===null?"—":tl(profit))+'</b></div>'+
+  '<div class="k"><span class="mu">Kâr marjı / Kâr oranı</span><b class="'+(profit<0?"up":"dn")+'">'+(c===null?"—":pc(margin)+" / "+pc(markup))+'</b></div></div>'+
+  '<div class="row" style="margin-top:10px"><button class="sec" onclick="editForm(\''+esc(code)+'\')">Ürünü düzenle</button><button class="sec" onclick="delP(\''+esc(code)+'\')">Ürünü sil</button></div></div>'+
+  '<div class="card"><b>Yeni fatura / maliyet ekle</b>'+
+  '<div class="row"><div><label>Fatura birim fiyat (KDV hariç)</label><input id="fp" inputmode="decimal" oninput="prev()"></div><div><label>İskonto %</label><input id="fd" inputmode="decimal" value="0" oninput="prev()"></div></div>'+
+  '<div class="row"><div><label>Alış KDV %</label><input id="fk" inputmode="decimal" value="'+p.kdv+'" oninput="prev()"></div><div><label>Nakliye vb. (birim başı)</label><input id="fx" inputmode="decimal" value="0" oninput="prev()"></div></div>'+
+  '<label><input type="checkbox" id="fv" onchange="prev()" style="width:auto"> KDV maliyete dahil olsun (KDV indirimi yapmıyorsanız işaretleyin)</label>'+
+  '<div class="row"><div><label>Tarih</label><input type="date" id="fdt" value="'+today()+'"></div><div><label>Not (fatura no, tedarikçi)</label><input id="fn"></div></div>'+
+  '<div class="k" style="margin-top:10px"><span class="mu">Hesaplanan birim maliyet</span><b id="fr">—</b><span class="mu" id="fm"></span></div>'+
+  '<div style="margin-top:10px"><button onclick="addCost(\''+esc(code)+'\')">Maliyeti kaydet</button></div></div>'+
+  '<div class="card"><b>Maliyet geçmişi</b>'+hist(p,code)+'</div>';
+  $("out").innerHTML=h}
+
+function calc(){var pr=n($("fp").value),d=n($("fd").value),k=n($("fk").value),x=n($("fx").value);
+  var net=pr*(1-d/100);return net*($("fv").checked?1+k/100:1)+x}
+function prev(){var c=calc();$("fr").textContent=c?tl(c):"—";
+  var code=$("bc").value,p=db[code];if(p&&c&&p.sale){var net=p.sale/(1+p.kdv/100);$("fm").textContent="Bu maliyetle kâr marjı: "+pc((net-c)/net*100)}else $("fm").textContent=""}
+function addCost(code){var c=calc();if(!c){alert("Fatura fiyatı girin");return}
+  db[code].costs.push({d:$("fdt").value||today(),c:Math.round(c*100)/100,note:$("fn").value.trim(),fp:n($("fp").value),disc:n($("fd").value)});
+  db[code].costs.sort(function(a,b){return a.d<b.d?-1:a.d>b.d?1:0});save();showProduct(code)}
+function hist(p,code){if(!p.costs.length)return '<p class="mu">Henüz maliyet kaydı yok.</p>';
+  var r="";for(var i=p.costs.length-1;i>=0;i--){var e=p.costs[i],pv=i>0?p.costs[i-1].c:null,ch="";
+    if(pv){var df=(e.c-pv)/pv*100;ch='<span class="'+(df>0?"up":"dn")+'">'+(df>0?"▲ ":"▼ ")+pc(Math.abs(df))+'</span>'}
+    r+='<tr><td>'+e.d.split("-").reverse().join(".")+'</td><td><b>'+tl(e.c)+'</b></td><td>'+ch+'</td><td>'+esc(e.note||"")+'</td><td><button class="red" onclick="delC(\''+esc(code)+'\','+i+')">sil</button></td></tr>'}
+  return '<div class="tw"><table><tr><th>Tarih</th><th>Maliyet</th><th>Değişim</th><th>Not</th><th></th></tr>'+r+'</table></div>'}
+function delC(code,i){if(confirm("Bu maliyet kaydı silinsin mi?")){db[code].costs.splice(i,1);save();showProduct(code)}}
+function delP(code){if(confirm("Ürün ve tüm maliyet geçmişi silinsin mi?")){delete db[code];save();$("out").innerHTML="";$("bc").value=""}}
+function editForm(code){var p=db[code];
+  $("out").innerHTML='<div class="card"><b>Ürünü düzenle</b><label>Ad</label><input id="en" value="'+esc(p.name)+'">'+
+  '<div class="row"><div><label>KDV %</label><input id="ek" inputmode="decimal" value="'+p.kdv+'"></div><div><label>Satış fiyatı (KDV dahil)</label><input id="es" inputmode="decimal" value="'+p.sale+'"></div></div>'+
+  '<div class="row" style="margin-top:12px"><button onclick="saveEdit(\''+esc(code)+'\')">Kaydet</button><button class="sec" onclick="showProduct(\''+esc(code)+'\')">Vazgeç</button></div></div>'}
+function saveEdit(code){var p=db[code];p.name=$("en").value.trim()||p.name;p.kdv=n($("ek").value);p.sale=n($("es").value);save();showProduct(code)}
+
+function renderList(){var q=$("q").value.toLowerCase(),r="",ks=Object.keys(db).sort(function(a,b){return db[a].name.localeCompare(db[b].name,"tr")});
+  ks.forEach(function(k){var p=db[k];if(q&&(p.name.toLowerCase().indexOf(q)<0&&k.indexOf(q)<0))return;var c=lastCost(p);
+    r+='<div class="item" onclick="open_(\''+esc(k)+'\')"><span>'+esc(p.name)+'<br><span class="mu">'+esc(k)+'</span></span><span style="text-align:right">'+(c===null?"—":tl(c))+'<br><span class="mu">'+tl(p.sale)+'</span></span></div>'});
+  $("lst").innerHTML=r||'<p class="mu">Ürün bulunamadı.</p>'}
+
+function dl(name,text,type){var a=document.createElement("a");a.href="data:"+type+";charset=utf-8,"+encodeURIComponent(text);a.download=name;document.body.appendChild(a);a.click();a.remove()}
+function exportJson(){dl("maliyet-yedek-"+today()+".json",JSON.stringify(db),"application/json")}
+function exportCsv(){var r=["Barkod;Ürün;KDV;Satış (KDV dahil);Son maliyet;Kâr marjı %"];
+  Object.keys(db).forEach(function(k){var p=db[k],c=lastCost(p),net=p.sale/(1+p.kdv/100);
+    r.push([k,p.name,p.kdv,p.sale,c===null?"":c,c===null?"":((net-c)/net*100).toFixed(1)].join(";"))});dl("maliyet-"+today()+".csv","\ufeff"+r.join("\n"),"text/csv")}
+function importJson(el){var f=el.files[0];if(!f)return;var rd=new FileReader();rd.onload=function(){try{var d=JSON.parse(rd.result);
+  if(confirm("Yedek yüklensin mi? Aynı barkodlu ürünler yedektekiyle değiştirilir.")){Object.assign(db,d);save();$("stat").textContent=Object.keys(db).length+" ürün kayıtlı."}}catch(e){alert("Geçersiz yedek dosyası")}};rd.readAsText(f)}
+
+/* Kamera */
+var stream=null,running=false,h5=null;
+function toggleCam(){running?stopCam():startCam()}
+async function startCam(){$("cam").style.display="block";running=true;
+  try{
+    if("BarcodeDetector" in window){
+      $("reader").style.display="none";$("vid").style.display="block";
+      stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:"environment"}});
+      var v=$("vid");v.srcObject=stream;await v.play();
+      var det=new BarcodeDetector({formats:["ean_13","ean_8","upc_a","upc_e","code_128","code_39","qr_code"]});
+      (async function loop(){if(!running)return;try{var r=await det.detect(v);if(r.length){lookup(r[0].rawValue);return}}catch(e){}setTimeout(loop,200)})();
+    }else{
+      $("vid").style.display="none";$("reader").style.display="block";
+      if(!window.Html5Qrcode){await new Promise(function(res,rej){var s=document.createElement("script");s.src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js";s.onload=res;s.onerror=rej;document.head.appendChild(s)})}
+      h5=new Html5Qrcode("reader");
+      await h5.start({facingMode:"environment"},{fps:10,qrbox:{width:260,height:140}},function(t){lookup(t)});
+    }
+  }catch(e){running=false;$("cam").style.display="none";alert("Kamera açılamadı. Tarayıcıda kamera izni verdiğinizden ve sayfayı Chrome’da doğrudan açtığınızdan emin olun. Barkodu elle yazabilirsiniz.")}}
+function stopCam(){running=false;if(stream){stream.getTracks().forEach(function(t){t.stop()});stream=null}
+  if(h5){try{h5.stop().then(function(){h5.clear()})}catch(e){}h5=null}$("cam").style.display="none"}
+</script>
+<script type="module">
+import {initializeApp} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+import {getAuth,onAuthStateChanged,signInWithPopup,GoogleAuthProvider,signOut} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+import {initializeFirestore,persistentLocalCache,persistentMultipleTabManager,collection,doc,setDoc,deleteDoc,onSnapshot} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+const app=initializeApp({
+  apiKey:"AIzaSyAYzEb7AU3VI3V0KiFHZCDzd3IgKw3tlEQ",
+  authDomain:"market-takip-2027.firebaseapp.com",
+  projectId:"market-takip-2027",
+  storageBucket:"market-takip-2027.firebasestorage.app",
+  messagingSenderId:"939408206711",
+  appId:"1:939408206711:web:fa6bf6a1b29f37e6c10f72"
+});
+const auth=getAuth(app);
+const fs=initializeFirestore(app,{localCache:persistentLocalCache({tabManager:persistentMultipleTabManager()})});
+let uid=null,unsub=null,last={};
+function ui(on){$("login").style.display=on?"none":"";$("app").style.display=on?"":"none";$("navb").style.display=on?"flex":"none";$("so").style.display=on?"":"none"}
+function fail(e){var m=e.code==="permission-denied"?"Erişim reddedildi. Giriş yaptığın e-posta, güvenlik kuralındaki e-postayla aynı mı?":"Kaydedilemedi: "+(e.code||e.message);$("sync").textContent="Hata";alert(m)}
+window.cloud={
+  login:function(){$("lmsg").textContent="";signInWithPopup(auth,new GoogleAuthProvider()).catch(function(e){$("lmsg").textContent="Giriş yapılamadı ("+e.code+"). Pop-up engelleyici açıksa kapatıp tekrar dene."})},
+  logout:function(){signOut(auth)}
+};
+window.save=function(){
+  if(!uid)return;var col=collection(fs,"users",uid,"products");
+  Object.keys(db).forEach(function(k){var s=JSON.stringify(db[k]);if(last[k]!==s){last[k]=s;setDoc(doc(col,k),db[k]).catch(function(e){delete last[k];fail(e)})}});
+  Object.keys(last).forEach(function(k){if(!db[k]){delete last[k];deleteDoc(doc(col,k)).catch(fail)}});
+};
+onAuthStateChanged(auth,function(u){
+  if(unsub){unsub();unsub=null}
+  Object.keys(db).forEach(function(k){delete db[k]});last={};$("out").innerHTML="";
+  if(!u){uid=null;ui(false);return}
+  uid=u.uid;ui(true);$("sync").textContent="yükleniyor…";
+  unsub=onSnapshot(collection(fs,"users",uid,"products"),function(snap){
+    snap.docChanges().forEach(function(ch){var k=ch.doc.id;
+      if(ch.type==="removed"){delete db[k];delete last[k]}
+      else{var d=ch.doc.data();db[k]=d;last[k]=JSON.stringify(d)}});
+    $("sync").textContent=snap.metadata.fromCache?"çevrimdışı":"senkron ✓";
+    if(!$("v-list").classList.contains("hide"))renderList();
+  },fail);
+});
+</script>
+
+</body>
+</html>

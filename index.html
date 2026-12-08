@@ -33,6 +33,15 @@ td,th{padding:8px 4px;border-bottom:1px solid var(--br);text-align:left;white-sp
 .item{padding:10px 2px;border-bottom:1px solid var(--br);display:flex;justify-content:space-between;cursor:pointer}
 #cam{display:none}#cam video,#reader{width:100%;border-radius:10px;background:#000}
 .hide{display:none}
+#pa{position:absolute;left:-99999px;top:0}
+.lb{width:78mm;height:35mm;position:relative;overflow:hidden;background:#fff;color:#000;break-after:page;page-break-after:always;font-family:Arial,sans-serif}
+.lb:last-child{break-after:auto;page-break-after:auto}
+.lb .nm{position:absolute;left:2.5mm;top:1.5mm;width:45mm;height:17mm;overflow:hidden;font-family:"Arial Narrow",Impact,"Arial Black",sans-serif;font-weight:900;line-height:1.02}
+.lb .lg{position:absolute;left:51mm;top:1.2mm;width:24.5mm}
+.lb .pr{position:absolute;left:41mm;top:11.5mm;width:34.5mm;height:20mm;overflow:hidden;white-space:nowrap;text-align:right;font-family:"Arial Black",Impact,sans-serif;font-weight:900;line-height:20mm}
+.lb .sm{position:absolute;left:2.5mm;top:19.5mm;width:38mm;font-size:6.2pt;line-height:1.25}
+@page{size:78mm 35mm;margin:0}
+@media print{html,body{background:#fff!important;padding:0!important}body>*:not(#pa){display:none!important}#pa{position:static}}
 </style>
 </head>
 <body>
@@ -51,6 +60,11 @@ td,th{padding:8px 4px;border-bottom:1px solid var(--br);text-align:left;white-sp
 <section id="v-list" class="hide">
   <div class="card"><input id="q" placeholder="Ürün adı veya barkod ara" oninput="renderList()"><div id="lst"></div></div>
 </section>
+<section id="v-lab" class="hide">
+  <div class="card"><b>Etiket kuyruğu</b><p class="mu">Etiket boyutu 78 x 35 mm. Yazdırma penceresinde yazıcı olarak ZJ-9210'u seç, kâğıt boyutunu 78 x 35 mm yap, ölçeği %100 ve kenar boşluklarını “yok” bırak.</p><div id="qlst"></div>
+  <div class="row" style="margin-top:12px"><button onclick="labPrint()">Yazdır</button><button class="sec" onclick="qClear()">Temizle</button></div></div>
+  <div class="card"><b>Fiyatı değişenleri ekle</b><label>Bu tarihten beri</label><input type="date" id="qd"><div style="margin-top:10px"><button class="sec" onclick="qChanged()">Kuyruğa ekle</button></div></div>
+</section>
 <section id="v-bak" class="hide">
   <div class="card">
     <b>Yedekleme</b>
@@ -59,11 +73,18 @@ td,th{padding:8px 4px;border-bottom:1px solid var(--br);text-align:left;white-sp
     <label>Yedekten geri yükle</label><input type="file" id="imp" accept=".json" onchange="importJson(this)">
     <p class="mu" id="stat"></p>
   </div>
+<div class="card"><b>iKasa PLU dosyası</b>
+    <p class="mu">iKasa sitesinden indirdiğin ürün dosyasını (.xlsx) yükle. Ürünler ve güncel satış fiyatları aktarılır, maliyet geçmişi korunur.</p>
+    <input type="file" id="plu" accept=".xlsx" onchange="pluRead(this)"><div id="pm"></div>
+    <p class="mu" style="margin-top:14px">Fiyatları burada değiştirdikten sonra, yazar kasaya yüklemek için dosyayı indir. Önce kasadaki orijinal dosyanın bir kopyasını sakla.</p>
+    <button onclick="pluExport()">PLU dosyası indir (.xlsx)</button></div>
 </section>
 </main>
+<div id="pa"></div>
 <nav id="navb" style="display:none">
   <button class="on" onclick="tab('scan',this)">Tara</button>
   <button onclick="tab('list',this)">Ürünler</button>
+  <button onclick="tab('lab',this)">Etiket</button>
   <button onclick="tab('bak',this)">Yedek</button>
 </nav>
 
@@ -75,9 +96,9 @@ function tl(v){return v.toLocaleString("tr-TR",{minimumFractionDigits:2,maximumF
 function pc(v){return "%"+v.toLocaleString("tr-TR",{minimumFractionDigits:1,maximumFractionDigits:1})}
 function today(){return new Date().toISOString().slice(0,10)}
 function esc(s){return String(s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
-function tab(t,b){["scan","list","bak"].forEach(function(x){$("v-"+x).classList.toggle("hide",x!==t)});
+function tab(t,b){["scan","list","lab","bak"].forEach(function(x){$("v-"+x).classList.toggle("hide",x!==t)});
   document.querySelectorAll("nav button").forEach(function(x){x.classList.remove("on")});b.classList.add("on");
-  if(t!=="scan")stopCam();if(t==="list")renderList();if(t==="bak")$("stat").textContent=Object.keys(db).length+" ürün kayıtlı."}
+  if(t!=="scan")stopCam();if(t==="list")renderList();if(t==="lab")renderQ();if(t==="bak")$("stat").textContent=Object.keys(db).length+" ürün kayıtlı."}
 $("bc").addEventListener("keydown",function(e){if(e.key==="Enter")lookup()});
 
 function lookup(code){code=(code||$("bc").value).trim();if(!code)return;$("bc").value=code;stopCam();open_(code)}
@@ -86,11 +107,11 @@ function open_(code){tab("scan",document.querySelectorAll("nav button")[0]);$("b
 function newForm(code){
   $("out").innerHTML='<div class="card"><b>Yeni ürün</b><div class="mu">'+esc(code)+' sistemde yok.</div>'+
   '<label>Ürün adı</label><input id="nn">'+
-  '<div class="row"><div><label>KDV %</label><input id="nk" inputmode="decimal" value="20"></div><div><label>Satış fiyatı (KDV dahil)</label><input id="ns" inputmode="decimal"></div></div>'+
+  '<div class="row"><div><label>KDV %</label><input id="nk" inputmode="decimal" value="20"></div><div><label>Satış fiyatı (KDV dahil)</label><input id="ns" inputmode="decimal"></div></div><label>Kısım (yazar kasa)</label><input id="nks" inputmode="numeric">'+
   '<div style="margin-top:12px"><button onclick="createP(\''+esc(code)+'\')">Ürünü oluştur</button></div></div>';
   $("nn").focus()}
 function createP(code){var name=$("nn").value.trim();if(!name){alert("Ürün adı girin");return}
-  db[code]={name:name,kdv:n($("nk").value),sale:n($("ns").value),costs:[]};save();showProduct(code)}
+  db[code]={name:name,kdv:n($("nk").value),sale:n($("ns").value),kisim:$("nks").value.trim(),costs:[],sales:[{d:today(),p:n($("ns").value)}]};save();showProduct(code)}
 
 function lastCost(p){return p.costs.length?p.costs[p.costs.length-1].c:null}
 function showProduct(code){
@@ -102,7 +123,7 @@ function showProduct(code){
   '<div class="k"><span class="mu">Satış (KDV dahil)</span><b>'+tl(p.sale)+'</b></div>'+
   '<div class="k"><span class="mu">Kâr (KDV hariç)</span><b class="'+(profit<0?"up":"dn")+'">'+(c===null?"—":tl(profit))+'</b></div>'+
   '<div class="k"><span class="mu">Kâr marjı / Kâr oranı</span><b class="'+(profit<0?"up":"dn")+'">'+(c===null?"—":pc(margin)+" / "+pc(markup))+'</b></div></div>'+
-  '<div class="row" style="margin-top:10px"><button class="sec" onclick="editForm(\''+esc(code)+'\')">Ürünü düzenle</button><button class="sec" onclick="delP(\''+esc(code)+'\')">Ürünü sil</button></div></div>'+
+  '<div class="row" style="margin-top:10px"><button class="sec" onclick="editForm(\''+esc(code)+'\')">Ürünü düzenle</button><button class="sec" onclick="qAdd(\''+esc(code)+'\')">Etikete ekle</button><button class="sec" onclick="delP(\''+esc(code)+'\')">Ürünü sil</button></div></div>'+
   '<div class="card"><b>Yeni fatura / maliyet ekle</b>'+
   '<div class="row"><div><label>Fatura birim fiyat (KDV hariç)</label><input id="fp" inputmode="decimal" oninput="prev()"></div><div><label>İskonto %</label><input id="fd" inputmode="decimal" value="0" oninput="prev()"></div></div>'+
   '<div class="row"><div><label>Alış KDV %</label><input id="fk" inputmode="decimal" value="'+p.kdv+'" oninput="prev()"></div><div><label>Nakliye vb. (birim başı)</label><input id="fx" inputmode="decimal" value="0" oninput="prev()"></div></div>'+
@@ -110,7 +131,7 @@ function showProduct(code){
   '<div class="row"><div><label>Tarih</label><input type="date" id="fdt" value="'+today()+'"></div><div><label>Not (fatura no, tedarikçi)</label><input id="fn"></div></div>'+
   '<div class="k" style="margin-top:10px"><span class="mu">Hesaplanan birim maliyet</span><b id="fr">—</b><span class="mu" id="fm"></span></div>'+
   '<div style="margin-top:10px"><button onclick="addCost(\''+esc(code)+'\')">Maliyeti kaydet</button></div></div>'+
-  '<div class="card"><b>Maliyet geçmişi</b>'+hist(p,code)+'</div>';
+  '<div class="card"><b>Maliyet geçmişi</b>'+hist(p,code)+'</div>'+'<div class="card"><b>Satış fiyatı geçmişi</b>'+shist(p)+'</div>'+labInfo(code);
   $("out").innerHTML=h}
 
 function calc(){var pr=n($("fp").value),d=n($("fd").value),k=n($("fk").value),x=n($("fx").value);
@@ -129,14 +150,14 @@ function delC(code,i){if(confirm("Bu maliyet kaydı silinsin mi?")){db[code].cos
 function delP(code){if(confirm("Ürün ve tüm maliyet geçmişi silinsin mi?")){delete db[code];save();$("out").innerHTML="";$("bc").value=""}}
 function editForm(code){var p=db[code];
   $("out").innerHTML='<div class="card"><b>Ürünü düzenle</b><label>Ad</label><input id="en" value="'+esc(p.name)+'">'+
-  '<div class="row"><div><label>KDV %</label><input id="ek" inputmode="decimal" value="'+p.kdv+'"></div><div><label>Satış fiyatı (KDV dahil)</label><input id="es" inputmode="decimal" value="'+p.sale+'"></div></div>'+
+  '<div class="row"><div><label>KDV %</label><input id="ek" inputmode="decimal" value="'+p.kdv+'"></div><div><label>Satış fiyatı (KDV dahil)</label><input id="es" inputmode="decimal" value="'+p.sale+'"></div></div><label>Kısım (yazar kasa)</label><input id="eks" value="'+esc(p.kisim||"")+'">'+
   '<div class="row" style="margin-top:12px"><button onclick="saveEdit(\''+esc(code)+'\')">Kaydet</button><button class="sec" onclick="showProduct(\''+esc(code)+'\')">Vazgeç</button></div></div>'}
-function saveEdit(code){var p=db[code];p.name=$("en").value.trim()||p.name;p.kdv=n($("ek").value);p.sale=n($("es").value);save();showProduct(code)}
+function saveEdit(code){var p=db[code];p.name=$("en").value.trim()||p.name;p.kdv=n($("ek").value);var ns=n($("es").value);if(ns!==p.sale){(p.sales=p.sales||[]).push({d:today(),p:ns})}p.sale=ns;p.kisim=$("eks").value.trim();save();showProduct(code)}
 
-function renderList(){var q=$("q").value.toLowerCase(),r="",ks=Object.keys(db).sort(function(a,b){return db[a].name.localeCompare(db[b].name,"tr")});
-  ks.forEach(function(k){var p=db[k];if(q&&(p.name.toLowerCase().indexOf(q)<0&&k.indexOf(q)<0))return;var c=lastCost(p);
+function renderList(){var cnt=0,more=false,q=$("q").value.toLowerCase(),r="",ks=Object.keys(db).sort(function(a,b){return db[a].name.localeCompare(db[b].name,"tr")});
+  ks.forEach(function(k){var p=db[k];if(q&&(p.name.toLowerCase().indexOf(q)<0&&k.indexOf(q)<0))return;if(++cnt>100){more=true;return}var c=lastCost(p);
     r+='<div class="item" onclick="open_(\''+esc(k)+'\')"><span>'+esc(p.name)+'<br><span class="mu">'+esc(k)+'</span></span><span style="text-align:right">'+(c===null?"—":tl(c))+'<br><span class="mu">'+tl(p.sale)+'</span></span></div>'});
-  $("lst").innerHTML=r||'<p class="mu">Ürün bulunamadı.</p>'}
+  $("lst").innerHTML=(r||'<p class="mu">Ürün bulunamadı.</p>')+(more?'<p class="mu">İlk 100 ürün gösteriliyor. Aramayı daralt.</p>':"")}
 
 function dl(name,text,type){var a=document.createElement("a");a.href="data:"+type+";charset=utf-8,"+encodeURIComponent(text);a.download=name;document.body.appendChild(a);a.click();a.remove()}
 function exportJson(){dl("maliyet-yedek-"+today()+".json",JSON.stringify(db),"application/json")}
@@ -167,6 +188,67 @@ async function startCam(){$("cam").style.display="block";running=true;
 function stopCam(){running=false;if(stream){stream.getTracks().forEach(function(t){t.stop()});stream=null}
   if(h5){try{h5.stop().then(function(){h5.clear()})}catch(e){}h5=null}$("cam").style.display="none"}
 </script>
+<script>
+function shist(p){var a=p.sales||[];if(!a.length)return '<p class="mu">Henüz satış fiyatı kaydı yok.</p>';var r="";
+  for(var i=a.length-1;i>=0;i--){var pv=i>0?a[i-1].p:null,ch="";if(pv){var df=(a[i].p-pv)/pv*100;ch='<span class="'+(df>0?"up":"dn")+'">'+(df>0?"▲ ":"▼ ")+pc(Math.abs(df))+'</span>'}
+    r+='<tr><td>'+a[i].d.split("-").reverse().join(".")+'</td><td><b>'+tl(a[i].p)+'</b></td><td>'+ch+'</td></tr>'}
+  return '<div class="tw"><table><tr><th>Tarih</th><th>Fiyat</th><th>Değişim</th></tr>'+r+'</table></div>'}
+var PL=null;
+function loadX(cb){if(window.XLSX)return cb();var s=document.createElement("script");s.src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js";s.onload=cb;s.onerror=function(){alert("Excel kütüphanesi yüklenemedi. İnternet bağlantını kontrol et.")};document.head.appendChild(s)}
+function pluRead(el){var f=el.files[0];if(!f)return;loadX(function(){var rd=new FileReader();rd.onload=function(){
+  var wb=XLSX.read(rd.result,{type:"array"}),rows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{defval:"",raw:false});
+  if(!rows.length||rows[0]["URUN BARKOD"]===undefined){alert("Bu dosya iKasa PLU biçiminde görünmüyor (URUN BARKOD sütunu yok).");return}
+  PL=rows;var g={};rows.forEach(function(r){var k=String(r["KISIM"]).trim();g[k]=(g[k]||0)+1});
+  var m=JSON.parse(localStorage.getItem("kisim_kdv")||'{"1":1,"3":20,"4":1}'),h='<p class="mu">'+rows.length+' ürün bulundu. Her kısım için KDV oranını doldur. Oran yeni ürünlerde kullanılır, mevcut ürünlerin KDV’si değişmez.</p><table>';
+  Object.keys(g).sort(function(a,b){return a-b}).forEach(function(k){h+='<tr><td>Kısım '+k+'</td><td>'+g[k]+' ürün</td><td><input class="km" data-k="'+k+'" inputmode="numeric" style="width:90px" placeholder="KDV %" value="'+(m[k]===undefined?"":m[k])+'"></td></tr>'});
+  $("pm").innerHTML=h+'</table><div style="margin-top:10px"><button onclick="pluGo()">İçe aktar</button></div>'};rd.readAsArrayBuffer(f)})}
+function pluGo(){var m={},bad=0;document.querySelectorAll(".km").forEach(function(i){var v=i.value.trim();if(v==="")bad++;else m[i.dataset.k]=n(v)});
+  if(bad){alert("Tüm kısımlar için KDV oranı gir.");return}
+  localStorage.setItem("kisim_kdv",JSON.stringify(m));var d=today(),add=0,chg=0;
+  PL.forEach(function(r){var c=String(r["URUN BARKOD"]).trim();if(!c)return;var ks=String(r["KISIM"]).trim(),pr=n(r["FIYAT"]),nm=String(r["URUN ADI"]).trim();
+    var u=[String(r["BIRIM KODU"]),String(r["BIRIM ADI"]),String(r["BIRIM ONDALIGI"])],ud=(u.join()==="1,ADET,0")?null:u,p=db[c];
+    if(!p){db[c]={name:nm,kdv:m[ks],sale:pr,kisim:ks,costs:[],sales:[{d:d,p:pr}]};if(ud)db[c].u=ud;add++}
+    else{p.name=nm;p.kisim=ks;if(ud)p.u=ud;if(p.sale!==pr){(p.sales=p.sales||[]).push({d:d,p:pr});p.sale=pr;chg++}}});
+  save();PL=null;$("pm").innerHTML='<p class="dn">'+add+' yeni ürün eklendi, '+chg+' ürünün fiyatı güncellendi. Bulutta kaydediliyor, birkaç dakika sürebilir. Sağ üstte “senkron ✓” yazana kadar sayfayı kapatma.</p>'}
+function pluExport(){loadX(function(){var m=JSON.parse(localStorage.getItem("kisim_kdv")||"{}"),rk={};Object.keys(m).forEach(function(k){if(rk[m[k]]===undefined)rk[m[k]]=k});
+  var rows=[["URUN BARKOD","KISIM","URUN ADI","FIYAT","PARA BIRIMI","BIRIM KODU","BIRIM ADI","BIRIM ONDALIGI","ALT GRUP KODU","ALT GRUP ADI","FIYAT 2","PARA BIRIMI 2","FIYAT 3","PARA BIRIMI 3"]],skip=0;
+  Object.keys(db).forEach(function(c){var p=db[c],ks=p.kisim||rk[p.kdv];if(!ks){skip++;return}var u=p.u||["1","ADET","0"];
+    rows.push([c,String(ks),p.name.slice(0,32),String(p.sale).replace(".",","),"TL",u[0],u[1],u[2],"0",null,"0",null,"0",null])});
+  var wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(rows),"4320187561_87bow_products");XLSX.writeFile(wb,"plu-"+today()+".xlsx");
+  if(skip)alert(skip+" ürünün kısım bilgisi yok, dosyaya eklenmedi. Ürünü düzenleyip kısım numarasını gir.")})}
+</script>
+
+<script>
+window.cloud={login:function(){$("lmsg").textContent="Firebase yüklenemedi. Uygulamayı https://meki2222.github.io/maliyet-takip/ adresinde aç (Claude önizlemesinde giriş çalışmaz). Reklam engelleyici varsa kapat ve sayfayı Ctrl+F5 ile yenile."},logout:function(){}};
+var LOGO="data:image/jpeg;base64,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";
+var Q={};try{Q=JSON.parse(localStorage.getItem("lbl_q")||"{}")}catch(e){Q={}}
+function qSave(){try{localStorage.setItem("lbl_q",JSON.stringify(Q))}catch(e){}}
+function toast(m){var d=document.createElement("div");d.textContent=m;d.style.cssText="position:fixed;left:50%;transform:translateX(-50%);bottom:84px;background:var(--ac);color:#fff;padding:10px 16px;border-radius:10px;z-index:9";document.body.appendChild(d);setTimeout(function(){d.remove()},1600)}
+function parseQ(nm){var m=/(\d+(?:[.,]\d+)?)\s*(kg|gr|g|ml|cl|lt|l)\b/i.exec(nm);if(!m)return null;var u=m[2].toLowerCase();return{m:parseFloat(m[1].replace(",",".")),b:u==="gr"?"g":u==="l"?"lt":u}}
+function unitPrice(p){var q=p.miktar?{m:p.miktar,b:p.birim||"g"}:parseQ(p.name);if(!q||!q.m)return null;var f={g:[1000,"Kg"],kg:[1,"Kg"],ml:[1000,"Lt"],cl:[100,"Lt"],lt:[1,"Lt"],ad:[1,"Ad"]}[q.b];if(!f)return null;return{v:p.sale/q.m*f[0],u:f[1]}}
+function labInfo(code){var p=db[code],g=parseQ(p.name),m=p.miktar||(g?g.m:""),b=p.birim||(g?g.b:"g"),up=unitPrice(p),o="";
+  ["g","kg","ml","cl","lt","ad"].forEach(function(x){o+="<option"+(x===b?" selected":"")+">"+x+"</option>"});
+  return '<div class="card"><b>Etiket bilgisi</b><div class="row"><div><label>Net miktar</label><input id="lm" inputmode="decimal" value="'+m+'"></div><div><label>Birim</label><select id="lb" style="width:100%;padding:11px;border:1px solid var(--br);border-radius:10px;background:var(--bg)">'+o+'</select></div></div>'+
+  '<label><input type="checkbox" id="ly"'+(p.yerli?" checked":"")+' style="width:auto"> Yerli üretim (logo ve “Türkiye’de üretilmiştir” basılsın)</label>'+
+  '<p class="mu">'+(up?"Birim fiyat: "+tl(up.v)+" / "+up.u:"Miktar yoksa birim fiyat satırı basılmaz.")+'</p><button class="sec" onclick="labSave(\''+esc(code)+'\')">Kaydet</button></div>'}
+function labSave(code){var p=db[code],m=n($("lm").value);if(m)p.miktar=m;else delete p.miktar;p.birim=$("lb").value;p.yerli=$("ly").checked;save();showProduct(code);toast("Kaydedildi")}
+function qAdd(code){Q[code]=Q[code]||1;qSave();toast("Etiket kuyruğuna eklendi")}
+function qDel(k){delete Q[k];qSave();renderQ()}
+function qClear(){if(confirm("Kuyruk temizlensin mi?")){Q={};qSave();renderQ()}}
+function qChanged(){var d=$("qd").value||today(),a=[];Object.keys(db).forEach(function(k){var s=db[k].sales;if(s&&s.length>1&&s[s.length-1].d>=d)a.push(k)});
+  if(!a.length){alert("Bu tarihten beri fiyatı değişen ürün yok.");return}
+  if(a.length>300&&!confirm(a.length+" ürün eklenecek. Devam edilsin mi?"))return;a.forEach(function(k){Q[k]=Q[k]||1});qSave();renderQ();toast(a.length+" ürün eklendi")}
+function renderQ(){if(!$("qd").value)$("qd").value=today();var h="",c=0;
+  Object.keys(Q).forEach(function(k){var p=db[k];if(!p)return;c+=Q[k];h+='<div class="item" style="cursor:default"><span>'+esc(p.name)+'<br><span class="mu">'+esc(k)+' · '+tl(p.sale)+'</span></span><span style="display:flex;gap:6px;align-items:center"><input type="number" min="1" value="'+Q[k]+'" style="width:66px" onchange="Q[\''+esc(k)+'\']=Math.max(1,parseInt(this.value)||1);qSave()"><button class="red" onclick="qDel(\''+esc(k)+'\')">sil</button></span></div>'});
+  $("qlst").innerHTML=h||'<p class="mu">Kuyruk boş. Ürün kartındaki “Etikete ekle” düğmesini kullan.</p>'}
+function lbl(p){var up=unitPrice(p),d=new Date(),ds=("0"+d.getDate()).slice(-2)+"."+("0"+(d.getMonth()+1)).slice(-2)+"."+d.getFullYear(),nm=p.name.trim(),w=nm.split(" "),l1=nm,l2="";
+  if(nm.length>13&&w.length>1){var best=0,bd=999;for(var i=1;i<w.length;i++){var a=w.slice(0,i).join(" ").length,dd=Math.abs(a-nm.length/2);if(dd<bd){bd=dd;best=i}}l1=w.slice(0,best).join(" ");l2=w.slice(best).join(" ")}
+  return '<div class="lb"><div class="nm fit">'+esc(l1)+(l2?"<br>"+esc(l2):"")+'</div>'+(p.yerli?'<img class="lg" src="'+LOGO+'">':"")+'<div class="pr fit">'+p.sale.toFixed(2)+' ₺</div><div class="sm">Fiyatlara Kdv Dahildir.'+(p.yerli?"<br>Türkiye’de Üretilmiştir":"")+(up?"<br>Birim Fiyat ("+up.u+"): "+up.v.toFixed(2)+" ₺":"")+"<br>Etiket Tarihi : "+ds+"</div></div>"}
+function labFit(root){root.querySelectorAll(".fit").forEach(function(e){var fs=e.classList.contains("pr")?15:8.5;e.style.fontSize=fs+"mm";while((e.scrollHeight>e.clientHeight+1||e.scrollWidth>e.clientWidth+1)&&fs>3){fs-=0.25;e.style.fontSize=fs+"mm"}})}
+function labPrint(){var h="",c=0;Object.keys(Q).forEach(function(k){var p=db[k];if(!p)return;for(var i=0;i<Q[k];i++){h+=lbl(p);c++}});
+  if(!c){alert("Kuyruk boş");return}var pa=$("pa");pa.innerHTML=h;labFit(pa);setTimeout(function(){window.print()},150)}
+</script>
+
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
 import {getAuth,onAuthStateChanged,signInWithPopup,GoogleAuthProvider,signOut} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
@@ -183,7 +265,7 @@ const auth=getAuth(app);
 const fs=initializeFirestore(app,{localCache:persistentLocalCache({tabManager:persistentMultipleTabManager()})});
 let uid=null,unsub=null,last={};
 function ui(on){$("login").style.display=on?"none":"";$("app").style.display=on?"":"none";$("navb").style.display=on?"flex":"none";$("so").style.display=on?"":"none"}
-function fail(e){var m=e.code==="permission-denied"?"Erişim reddedildi. Giriş yaptığın e-posta, güvenlik kuralındaki e-postayla aynı mı?":"Kaydedilemedi: "+(e.code||e.message);$("sync").textContent="Hata";alert(m)}
+var la=0;function fail(e){if(Date.now()-la<5000)return;la=Date.now();var m=e.code==="permission-denied"?"Erişim reddedildi. Giriş yaptığın e-posta, güvenlik kuralındaki e-postayla aynı mı?":"Kaydedilemedi: "+(e.code||e.message);$("sync").textContent="Hata";alert(m)}
 window.cloud={
   login:function(){$("lmsg").textContent="";signInWithPopup(auth,new GoogleAuthProvider()).catch(function(e){$("lmsg").textContent="Giriş yapılamadı ("+e.code+"). Pop-up engelleyici açıksa kapatıp tekrar dene."})},
   logout:function(){signOut(auth)}

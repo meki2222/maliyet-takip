@@ -18,7 +18,6 @@ input{width:100%;padding:11px;border:1px solid var(--br);border-radius:10px;back
 label{display:block;font-size:13px;color:var(--mu);margin:8px 0 3px}
 .row{display:flex;gap:8px}.row>*{flex:1}
 button{padding:11px 14px;border:0;border-radius:10px;background:var(--ac);color:#fff;font-weight:600;cursor:pointer}
-html:not([data-x]) button{color:#fff}
 @media (prefers-color-scheme:dark){button{color:#06201d}}
 button.sec{background:var(--ac2);color:var(--tx)}button.red{background:transparent;color:var(--up);padding:4px 8px}
 nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--card);border-top:1px solid var(--br);padding-bottom:env(safe-area-inset-bottom,0px)}
@@ -45,7 +44,7 @@ td,th{padding:8px 4px;border-bottom:1px solid var(--br);text-align:left;white-sp
 </style>
 </head>
 <body>
-<header style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span>📦 Maliyet Takip <span id="sync" class="mu" style="font-weight:400"></span></span><button id="so" class="sec" style="display:none;padding:6px 12px" onclick="cloud.logout()">Çıkış</button></header>
+<header style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span>📦 Maliyet Takip <small class="mu" style="font-weight:400">v4</small> <span id="sync" class="mu" style="font-weight:400"></span></span><button id="so" class="sec" style="display:none;padding:6px 12px" onclick="cloud.logout()">Çıkış</button></header>
 <div id="login" class="card" style="max-width:420px;margin:40px auto;text-align:center"><div class="big">📦</div><p>Devam etmek için Google hesabınla giriş yap.</p><button onclick="cloud.login()">Google ile giriş yap</button><p class="mu" id="lmsg"></p></div>
 <main id="app" style="display:none">
 <section id="v-scan">

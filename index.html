@@ -49,7 +49,7 @@ td,th{padding:8px 4px;border-bottom:1px solid var(--br);text-align:left;white-sp
 </style>
 </head>
 <body>
-<header style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span>📦 Maliyet Takip <small class="mu" style="font-weight:400">v7</small> <span id="sync" class="mu" style="font-weight:400"></span></span><button id="so" class="sec" style="display:none;padding:6px 12px" onclick="cloud.logout()">Çıkış</button></header>
+<header style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span>📦 Maliyet Takip <small class="mu" style="font-weight:400">v8</small> <span id="sync" class="mu" style="font-weight:400"></span></span><button id="so" class="sec" style="display:none;padding:6px 12px" onclick="cloud.logout()">Çıkış</button></header>
 <div id="login" class="card" style="max-width:420px;margin:40px auto;text-align:center"><div class="big">📦</div><p>Devam etmek için Google hesabınla giriş yap.</p><button onclick="cloud.login()">Google ile giriş yap</button><p class="mu" id="lmsg"></p></div>
 <main id="app" style="display:none">
 <section id="v-scan">
@@ -251,9 +251,9 @@ function lbl(p){var up=unitPrice(p),d=new Date(),ds=("0"+d.getDate()).slice(-2)+
   return '<div class="lb"><div class="nm fit">'+esc(l1)+(l2?"<br>"+esc(l2):"")+'</div>'+(p.yerli?'<img class="lg" src="'+LOGO+'">':"")+'<div class="pr fit">'+p.sale.toFixed(2)+' ₺</div><div class="sm">Fiyatlara Kdv Dahildir.'+(p.yerli?"<br>Türkiye’de Üretilmiştir":"")+(up?"<br>Birim Fiyat ("+up.u+"): "+up.v.toFixed(2)+" ₺":"")+"<br>Etiket Tarihi : "+ds+"</div></div>"}
 function labFit(root){root.querySelectorAll(".fit").forEach(function(e){var fs=e.classList.contains("pr")?15:8.5;e.style.fontSize=fs+"mm";while((e.scrollHeight>e.clientHeight+1||e.scrollWidth>e.clientWidth+1)&&fs>3){fs-=0.25;e.style.fontSize=fs+"mm"}})}
 function labTest(){var rot=$("qr").value||"0",t='<div class="lb" style="box-sizing:border-box;border:.6mm solid #000"><div style="position:absolute;left:3mm;top:2mm;font:bold 5mm Arial">79 x 38 mm</div><div style="position:absolute;left:3mm;top:10mm;font:3.6mm Arial">◄ SOL &nbsp; &nbsp; &nbsp; SAĞ ►</div><div style="position:absolute;left:3mm;top:16mm;font:3.6mm Arial">▲ ÜST kenar yukarıda olmalı</div><div style="position:absolute;right:3mm;bottom:2mm;font:bold 4mm Arial">ALT SAĞ ■</div></div>',h=rot==="0"?t:'<div class="pg r'+rot+'">'+t+'</div>';
-  var st=$("pgs");if(!st){st=document.createElement("style");st.id="pgs";document.head.appendChild(st)}st.textContent=rot==="0"?"@page{size:79mm 38mm;margin:0}":"@page{size:38mm 79mm;margin:0}";$("pa").innerHTML=h;window.print()}
+  var st=$("pgs");if(!st){st=document.createElement("style");st.id="pgs";document.head.appendChild(st)}st.textContent=rot==="0"?"@page{size:79mm 38mm;margin:0}":"@page{size:38mm 79mm;margin:0}";$("pa").innerHTML=h;setTimeout(function(){window.print()},150)}
 function labPrint(){var h="",c=0,rot=$("qr").value||"0";Object.keys(Q).forEach(function(k){var p=db[k];if(!p)return;for(var i=0;i<Q[k];i++){h+=rot==="0"?lbl(p):'<div class="pg r'+rot+'">'+lbl(p)+"</div>";c++}});
-  if(!c){alert("Kuyruk boş");return}var st=$("pgs");if(!st){st=document.createElement("style");st.id="pgs";document.head.appendChild(st)}st.textContent=rot==="0"?"@page{size:79mm 38mm;margin:0}":"@page{size:38mm 79mm;margin:0}";var pa=$("pa");pa.innerHTML=h;labFit(pa);window.print()}
+  if(!c){alert("Kuyruk boş");return}var st=$("pgs");if(!st){st=document.createElement("style");st.id="pgs";document.head.appendChild(st)}st.textContent=rot==="0"?"@page{size:79mm 38mm;margin:0}":"@page{size:38mm 79mm;margin:0}";var pa=$("pa");pa.innerHTML=h;labFit(pa);setTimeout(function(){window.print()},150)}
 </script>
 
 <script type="module" onerror="window.__fbErr='Firebase betikleri indirilemedi (internet, güvenlik duvarı veya reklam engelleyici).'">
@@ -269,7 +269,7 @@ const app=initializeApp({
   appId:"1:939408206711:web:fa6bf6a1b29f37e6c10f72"
 });
 const auth=getAuth(app);
-let fs;try{fs=initializeFirestore(app,{localCache:persistentLocalCache({tabManager:persistentMultipleTabManager()})})}catch(e){fs=getFirestore(app)}
+let fs;try{fs=initializeFirestore(app,{experimentalAutoDetectLongPolling:true,localCache:persistentLocalCache({tabManager:persistentMultipleTabManager()})})}catch(e){fs=getFirestore(app)}
 let uid=null,unsub=null,last={};
 function ui(on){$("login").style.display=on?"none":"";$("app").style.display=on?"":"none";$("navb").style.display=on?"flex":"none";$("so").style.display=on?"":"none"}
 var la=0;function fail(e){if(Date.now()-la<5000)return;la=Date.now();var m=e.code==="permission-denied"?"Erişim reddedildi. Giriş yaptığın e-posta, güvenlik kuralındaki e-postayla aynı mı?":"Kaydedilemedi: "+(e.code||e.message);$("sync").textContent="Hata";alert(m)}
